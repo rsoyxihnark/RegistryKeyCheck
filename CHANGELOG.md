@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.5.3
+
+- Fixed Non-Compliant and Compliant lighting up together while showing the same rows as when neither is lit.
+
 ## 3.5.2
 
 - The Detail window no longer shows List Match with Registry.
