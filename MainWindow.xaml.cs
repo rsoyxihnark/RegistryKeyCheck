@@ -116,8 +116,10 @@ namespace RegistryKey_Check
                 ButtonReadListFile_Click(sender, e);
                 await QueryRegEdit();
             }
-            ButtonFilterFalses.IsChecked = settings.NonCompliantFilter ?? true;
-            ButtonFilterTrues.IsChecked = settings.CompliantFilter ?? false;
+            bool nonCompliantFilter = settings.NonCompliantFilter ?? true;
+            bool compliantFilter = settings.CompliantFilter ?? false;
+            ButtonFilterFalses.IsChecked = nonCompliantFilter && !compliantFilter;
+            ButtonFilterTrues.IsChecked = compliantFilter && !nonCompliantFilter;
             filtersRestored = true;
         }
 
@@ -390,6 +392,12 @@ namespace RegistryKey_Check
         {
             if (!filtersResetting)
             {
+                if (sender is ToggleButton pressed && pressed.IsChecked == true)
+                {
+                    filtersResetting = true;
+                    (pressed == ButtonFilterFalses ? ButtonFilterTrues : ButtonFilterFalses).IsChecked = false;
+                    filtersResetting = false;
+                }
                 FilterObsColl_RegCommands();
             }
         }

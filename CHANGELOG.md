@@ -99,7 +99,6 @@
 
 ## 2.9.0
 
-- The Compliant and Non-Compliant buttons can now both be on at once, showing the rows of both.
 - Shown and Total at the bottom left are now the number of lines, with compliant in green and noncompliant in red.
 - The Find box is now always open and has the keyboard focus when RegistryKey Check opens.
 - Ignore.txt is now made only when it has a line in it, and is removed when the last line leaves the Ignore List.
