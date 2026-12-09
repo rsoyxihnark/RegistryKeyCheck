@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.6.1
+
+- Fixed a List syntax warning on reg add lines that write the same data into the same value.
+
 ## 3.6.0
 
 - The row menu now has Copy Reg Command, which copies the line of each selected row as it is written in List.txt.

@@ -650,6 +650,36 @@ try
     Environment.SetEnvironmentVariable("HIGHESTNUMANODENUMBER", null);
     Check(Field(numaLine, "ListValueData") == "7", "A variable named like one only a batch file has is read like any other variable when it is set: " + Field(numaLine, "ListValueData"));
 
+    string sd = @"HKCU\Software\RegistryKeyCheckTest\SD";
+    string[] listSD =
+    {
+        $"reg add \"{sd}\" /v \"Same\" /t REG_SZ /d \"x\" /f",
+        $"reg add \"{sd}\" /v \"same\" /d \"x\" /f",
+        $"reg add \"{sd}\" /v \"Num\" /t REG_DWORD /d 0xa /f",
+        $"reg add \"{sd}\" /v \"Num\" /t reg_dword /d 10 /f",
+        $"reg add \"{sd}\" /v \"Case\" /d \"x\" /f",
+        $"reg add \"{sd}\" /v \"Case\" /d \"X\" /f",
+        $"reg add \"{sd}\" /v \"Kind\" /t REG_SZ /d \"1\" /f",
+        $"reg add \"{sd}\" /v \"Kind\" /t REG_DWORD /d \"1\" /f"
+    };
+    string[] warningsSD =
+    {
+        "",
+        "",
+        "",
+        "",
+        "List syntax warning: line 6 also changes this value",
+        "List syntax warning: line 5 also changes this value",
+        "List syntax warning: line 8 also changes this value",
+        "List syntax warning: line 7 also changes this value"
+    };
+    Run(listSD, Array.Empty<string>(), false);
+    for (int i = 0; i < listSD.Length; i++)
+    {
+        string detail = Detail(listSD[i]);
+        Check(warningsSD[i].Length > 0 ? detail.StartsWith(warningsSD[i]) : !detail.Contains("List syntax warning"), "Details says " + detail + " for " + listSD[i]);
+    }
+
     string w = @"HKCU\Software\RegistryKeyCheckTest\W";
     string[] listW =
     {

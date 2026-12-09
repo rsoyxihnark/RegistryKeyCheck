@@ -175,6 +175,10 @@ namespace RegistryKey_Check
                         {
                             continue;
                         }
+                        if (same[j].ListCommand == "reg add" && same[i].ListValueType == same[j].ListValueType && same[i].ListValueData == same[j].ListValueData)
+                        {
+                            continue;
+                        }
                         Warn(same[i], same[j], "value");
                         Warn(same[j], same[i], "value");
                     }
