@@ -355,6 +355,7 @@ jobs:
           $labelsGone = $false
           $ignored = $false
           $unignored = $false
+          $copied = $false
           $emptyShown = ''
           $remembered = ''
           $launched = ''
@@ -449,6 +450,9 @@ jobs:
               Use-RowMenu 'Remove from Ignore List'
               $unignored = Wait-Until { (Read-Count 'noncompliant') -eq '1 noncompliant' -and (Is-Idle) -and -not (Test-Path (Join-Path $dir 'Ignore.txt')) }
               Save-Shot 'unignored'
+              Set-Clipboard -Value 'nothing copied'
+              Use-RowMenu 'Copy Reg Command'
+              $copied = Wait-Until { (Get-Clipboard -Raw) -eq 'reg add "HKCU\Software\RegistryKeyCheckSmoke" /v "Missing" /t REG_SZ /d "1" /f' }
               Use-RowMenu 'Jump to RegEdit'
               (Find-Id 'ButtonOpenListFile').GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
               Wait-Until { (Test-Path $plant) -or @(Get-Process regedit, notepad -ErrorAction SilentlyContinue | ForEach-Object { $_.Name.ToLower() } | Sort-Object -Unique).Count -eq 2 } | Out-Null
@@ -546,7 +550,7 @@ jobs:
           Remove-Item -Path $key -Recurse -Force
           Write-Host "running=$running, rows=$rows, $counts, headers: $(($seen.Keys | Sort-Object) -join ', '), focused=$focused, lit=$lit, title=$title"
           Write-Host "compliantOnly=$compliantOnly, nonCompliantOnly=$nonCompliantOnly, pressedOff=$pressedOff, reset=$reset, pathOrder=$pathOrder, unlit=$unlit, ctrlF=$ctrlF, found=$found, cleared=$cleared, blankFirst=$blankFirst, sortedUp=$sortedUp, sortedDown=$sortedDown, sortKept=$sortKept"
-          Write-Host "detailShown=$detailShown, labels=$labelCount, labelsGone=$labelsGone, labelClasses=$labelClasses, labelNeed=$labelNeed, labelsCut=$($labelsCut -join '/'), ignored=$ignored, emptyShown=$emptyShown, unignored=$unignored, remembered=$remembered, launched=$launched, smallest=$fits, prompt=$prompt"
+          Write-Host "detailShown=$detailShown, labels=$labelCount, labelsGone=$labelsGone, labelClasses=$labelClasses, labelNeed=$labelNeed, labelsCut=$($labelsCut -join '/'), ignored=$ignored, emptyShown=$emptyShown, unignored=$unignored, copied=$copied, remembered=$remembered, launched=$launched, smallest=$fits, prompt=$prompt"
           if (-not $started) { Write-Error 'RegistryKey Check did not read List.txt, run Query Registry, show only the False row and count 4 lines, 3 compliant and 1 noncompliant at start'; exit 1 }
           $version = [regex]::Match((Get-Content 'RegistryKey Check.csproj' -Raw), '<Version>(.*?)</Version>').Groups[1].Value
           if ($title -ne "RegistryKey Check $version") { Write-Error "The window title is '$title', not 'RegistryKey Check $version'"; exit 1 }
@@ -573,6 +577,7 @@ jobs:
           if (-not $ignored) { Write-Error 'Add to Ignore List did not take the row out of the noncompliant count'; exit 1 }
           if ($emptyShown -ne 'True True True') { Write-Error "The list did not say No noncompliant lines or No rows to show when it had no rows, or kept saying it once a row came back: $emptyShown"; exit 1 }
           if (-not $unignored) { Write-Error 'Remove from Ignore List did not show the row as noncompliant again without Query Registry'; exit 1 }
+          if (-not $copied) { Write-Error "Copy Reg Command did not put the line of the row from List.txt on the clipboard: $(Get-Clipboard -Raw)"; exit 1 }
           if (-not $fitsOk) { Write-Error "At its smallest RegistryKey Check does not fit a 1280 x 672 screen, or the line counts run into the buttons: $fits"; exit 1 }
           if ($launched -ne 'notepad/regedit False') { Write-Error "Jump to RegEdit and Open List.txt did not open RegEdit and Notepad from Windows, or ran the copies beside RegistryKey Check: $launched"; exit 1 }
           if ($remembered -ne 'True False/- Off/Off True | True False/True Off/On | True -/- | True True') { Write-Error "The filters were not remembered, Settings.json kept the default state, or a saved Compliant and Non-Compliant together did not show every row: $remembered"; exit 1 }
@@ -580,7 +585,7 @@ jobs:
           if (-not $running) { Write-Error 'RegistryKey Check closed by itself'; exit 1 }
           if ($written) { Write-Error 'Opening RegistryKey Check wrote a value from List.txt into the registry'; exit 1 }
           if ($emptyKept.Count -gt 0) { Write-Error "RegistryKey Check kept or made an empty file although nothing went wrong: $($emptyKept -join ', ')"; exit 1 }
-          Write-Host 'RegistryKey Check read List.txt, sorted it by Path, showed only the False row, kept one filter on at a time, found and sorted rows, updated the Ignore List at once, remembered the filters and opened RegEdit and Notepad from Windows'
+          Write-Host 'RegistryKey Check read List.txt, sorted it by Path, showed only the False row, kept one filter on at a time, found and sorted rows, updated the Ignore List at once, copied a reg command, remembered the filters and opened RegEdit and Notepad from Windows'
 
       - name: Keep the screenshots
         if: always()

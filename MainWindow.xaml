@@ -25,6 +25,7 @@
                         <DataGrid.Resources>
                             <ContextMenu x:Key="RowMenu">
                                 <MenuItem Header="Jump to RegEdit" Click="MenuJumpToRegEdit_Click" />
+                                <MenuItem Header="Copy Reg Command" Click="MenuCopyRegCommand_Click" />
                                 <Separator />
                                 <MenuItem Header="Add to Ignore List" Click="MenuAddToIgnoreList_Click" />
                                 <MenuItem Header="Remove from Ignore List" Click="MenuRemoveFromIgnoreList_Click" />

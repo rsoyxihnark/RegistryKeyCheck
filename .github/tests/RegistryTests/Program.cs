@@ -505,8 +505,39 @@ try
     {
         Check(status == "True" && result == "successful", "Execute Missing Commands says " + status + " and " + result + " for " + line);
     }
-    Check(Detail(listH[0]).StartsWith("List syntax warning: line 2 also changes this key"), "Details says " + Detail(listH[0]) + " for " + listH[0]);
-    Check(Detail(listH[2]).StartsWith("List syntax warning: line 4 also changes this value"), "Details says " + Detail(listH[2]) + " for " + listH[2]);
+    foreach (string line in listH)
+    {
+        Check(!Detail(line).Contains("List syntax warning"), "Two reg delete lines that remove the same key or value have no List syntax warning: " + Detail(line) + " for " + line);
+    }
+
+    string pd = @"HKCU\Software\RegistryKeyCheckTest\P";
+    string[] listP =
+    {
+        $"reg add \"{pd}\\Early\" /v \"Z\" /d \"1\" /f",
+        $"reg delete \"{pd}\" /f",
+        $"reg delete \"{pd}\\Proxy\" /f",
+        $"reg delete \"{pd}\\Proxy\" /v \"X\" /f",
+        $"reg delete \"{pd}\\Proxy\" /va /f"
+    };
+    string[] warningsP =
+    {
+        "List syntax warning: line 2 also changes this key",
+        "List syntax warning: line 1 also changes this key",
+        "",
+        "",
+        ""
+    };
+    Run(listP, Array.Empty<string>(), false);
+    for (int i = 0; i < listP.Length; i++)
+    {
+        string detail = Detail(listP[i]);
+        Check(warningsP[i].Length > 0 ? detail.StartsWith(warningsP[i]) : !detail.Contains("List syntax warning"), "Details says " + detail + " for " + listP[i]);
+    }
+    object[] shownP = Rows().Cast<object>().Reverse().ToArray();
+    Array pickedP = Array.CreateInstance(model, shownP.Length);
+    Array.Copy(shownP, pickedP, shownP.Length);
+    string copiedP = (string)viewModels.GetMethod("RegCommandsText")!.Invoke(null, new object[] { pickedP })!;
+    Check(copiedP == string.Join(Environment.NewLine, listP), "Copy Reg Command copies each selected line as written in List.txt, in List.txt order: " + copiedP);
 
     string m = @"HKCU\Software\RegistryKeyCheckTest\M";
     using (RegistryKey key = Registry.CurrentUser.CreateSubKey(TestKey + @"\M\Keep"))

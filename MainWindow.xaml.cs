@@ -223,6 +223,23 @@ namespace RegistryKey_Check
             }
         }
 
+        private void MenuCopyRegCommand_Click(object sender, RoutedEventArgs e)
+        {
+            List<ModelRegCommand> rows = SelectedRows();
+            if (rows.Count == 0)
+            {
+                return;
+            }
+            try
+            {
+                Clipboard.SetText(ViewModels.RegCommandsText(rows));
+            }
+            catch (Exception ex)
+            {
+                ViewModels.WriteLog("CopyRegCommand", ex);
+            }
+        }
+
         private async void MenuAddToIgnoreList_Click(object sender, RoutedEventArgs e)
         {
             ViewModels.AddToIgnoreList(SelectedRows());

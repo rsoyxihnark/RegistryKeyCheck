@@ -171,7 +171,7 @@ namespace RegistryKey_Check
                 {
                     for (int j = i + 1; j < same.Count; j++)
                     {
-                        if (same[i].ListCommand == "reg delete" && same[j].ListCommand == "reg add")
+                        if (same[i].ListCommand == "reg delete")
                         {
                             continue;
                         }
@@ -186,7 +186,7 @@ namespace RegistryKey_Check
                 string under = key + "\\";
                 foreach (ModelRegCommand mo in rows)
                 {
-                    if (mo == delete || (mo.ListCommand == "reg add" && mo.ListId > delete.ListId))
+                    if (mo == delete || mo.ListCommand == "reg delete" || (mo.ListCommand == "reg add" && mo.ListId > delete.ListId))
                     {
                         continue;
                     }
@@ -1188,6 +1188,11 @@ namespace RegistryKey_Check
             ApplyIgnoreList();
             SaveIgnoreFile();
             MarkListWarnings();
+        }
+
+        public static string RegCommandsText(IEnumerable<ModelRegCommand> rows)
+        {
+            return string.Join(Environment.NewLine, rows.OrderBy(mo => mo.ListId).Select(mo => mo.ListLineString));
         }
 
         public static void RemoveFromIgnoreList(IEnumerable<ModelRegCommand> rows)

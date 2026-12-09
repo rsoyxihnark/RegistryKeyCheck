@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.6.0
+
+- The row menu now has Copy Reg Command, which copies the line of each selected row as it is written in List.txt.
+- Fixed a List syntax warning on reg delete lines that remove a key or value another reg delete line already removes.
+
 ## 3.5.3
 
 - Fixed Non-Compliant and Compliant lighting up together while showing the same rows as when neither is lit.
