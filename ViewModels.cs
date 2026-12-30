@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security;
+using System.Security.Principal;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
@@ -80,10 +81,14 @@ namespace RegistryKey_Check
             int regCommandIds = 0;
             int listIds = 0;
             ReadIgnoreFile();
-            foreach (string line in ReadTextLines("List.txt"))
+            string[] lines = ReadTextLines("List.txt");
+            Dictionary<string, string?> scriptVars = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+            for (int lineIndex = 0; lineIndex < lines.Length; lineIndex++)
             {
+                string line = lines[lineIndex];
                 listIds++;
-                List<string> args = SplitCommandLine(CmdUnescape(BatchPercents(line.Trim())));
+                ApplyScriptStatement(line, lines, lineIndex, scriptVars);
+                List<string> args = SplitCommandLine(CmdUnescape(BatchPercents(line.Trim(), scriptVars)));
                 string program = args.Count >= 3 ? args[0].TrimStart('@') : string.Empty;
                 bool isReg = program.Equals("reg", StringComparison.OrdinalIgnoreCase) || program.Equals("reg.exe", StringComparison.OrdinalIgnoreCase) || program.EndsWith("\\System32\\reg.exe", StringComparison.OrdinalIgnoreCase) || program.EndsWith("\\Sysnative\\reg.exe", StringComparison.OrdinalIgnoreCase);
                 string command = isReg ? args[1].ToLowerInvariant() : string.Empty;
@@ -323,7 +328,242 @@ namespace RegistryKey_Check
 
         private const char BatchOnly = '\uFFFF';
 
-        private static string BatchPercents(string line)
+        private static readonly Regex ScriptDocsSetup = new Regex(@"'(?<name>[A-Za-z_][A-Za-z0-9_]*)='\s*\+\s*\[Environment\]::GetFolderPath\('MyDocuments'(?:\s*,\s*'DoNotVerify')?\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        private static readonly Regex ScriptRegistrySetup = new Regex(
+            @"'(?<name>[A-Za-z_][A-Za-z0-9_]*)='\s*\+\s*\(\[string\]\$[A-Za-z_][A-Za-z0-9_]*::GetValue\(" +
+            @"'(?<key>[^']*)','(?<value>[^']*)',''\)\)\.Replace\('(?<from>[^']*)','(?<to>[^']*)'\)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        private static readonly Regex ScriptSidSetup = new Regex(@"-match\s+'S-1-5-21-\(\.\+\)-'.*?\{\s*'(?<name>[A-Za-z_][A-Za-z0-9_]*)='\s*\+\s*\$Matches\[1\]\s*\}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        private static string? ScriptVarValue(Dictionary<string, string?> scriptVars, string name)
+        {
+            if (scriptVars.TryGetValue(name, out string? value))
+            {
+                return value;
+            }
+            return Environment.GetEnvironmentVariable(name);
+        }
+
+        private static bool IsScriptVarDefined(Dictionary<string, string?> scriptVars, string name)
+        {
+            if (scriptVars.TryGetValue(name, out string? value))
+            {
+                return value != null;
+            }
+            return Environment.GetEnvironmentVariable(name) != null;
+        }
+
+        private static bool StartsWithWord(string text, string word)
+        {
+            if (!text.StartsWith(word, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            if (text.Length == word.Length || char.IsWhiteSpace(text[word.Length]))
+            {
+                return true;
+            }
+            char next = text[word.Length];
+            return word == "set" && next == '"' || word == "if" && next == '(';
+        }
+
+        private static void ApplyScriptStatement(string line, string[] lines, int lineIndex, Dictionary<string, string?> scriptVars)
+        {
+            string text = line.Trim();
+            if (text.Length == 0 || text[0] == '#' || text[0] == ':')
+            {
+                return;
+            }
+            if (text.StartsWith("rem", StringComparison.OrdinalIgnoreCase) && (text.Length == 3 || char.IsWhiteSpace(text[3]) || text[3] == '.'))
+            {
+                return;
+            }
+            while (text.StartsWith("@", StringComparison.Ordinal))
+            {
+                text = text.Substring(1).TrimStart();
+            }
+            if (StartsWithWord(text, "set"))
+            {
+                ApplySetStatement(text, scriptVars);
+            }
+            else if (StartsWithWord(text, "if"))
+            {
+                ApplyIfStatement(text, scriptVars);
+            }
+            else if (StartsWithWord(text, "for"))
+            {
+                string[] parts = text.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length > 1 && parts[1].Equals("/f", StringComparison.OrdinalIgnoreCase))
+                {
+                    ApplyForFPreamble(JoinContinuation(lines, lineIndex), scriptVars);
+                }
+            }
+        }
+
+        private static string JoinContinuation(string[] lines, int lineIndex)
+        {
+            StringBuilder text = new StringBuilder(lines[lineIndex]);
+            int index = lineIndex;
+            while (true)
+            {
+                string current = text.ToString().TrimEnd();
+                if (!current.EndsWith("^", StringComparison.Ordinal) || index + 1 >= lines.Length)
+                {
+                    return text.ToString();
+                }
+                text.Length = current.Length - 1;
+                index++;
+                text.Append(lines[index]);
+            }
+        }
+
+        private static void ApplySetStatement(string text, Dictionary<string, string?> scriptVars)
+        {
+            string rest = text.Substring(3).TrimStart();
+            if (rest.Length == 0 || rest[0] == '/')
+            {
+                return;
+            }
+            string inner;
+            if (rest[0] == '"')
+            {
+                if (rest.Length < 2 || rest[rest.Length - 1] != '"')
+                {
+                    return;
+                }
+                inner = rest.Substring(1, rest.Length - 2);
+            }
+            else
+            {
+                inner = rest;
+            }
+            int equals = inner.IndexOf('=');
+            if (equals <= 0)
+            {
+                return;
+            }
+            string name = inner.Substring(0, equals);
+            string value = BatchPercents(inner.Substring(equals + 1), scriptVars);
+            scriptVars[name] = value.Length == 0 ? null : value;
+        }
+
+        private static void ApplyIfStatement(string text, Dictionary<string, string?> scriptVars)
+        {
+            string rest = text.Substring(2).TrimStart();
+            if (rest.StartsWith("/i", StringComparison.OrdinalIgnoreCase) && (rest.Length == 2 || char.IsWhiteSpace(rest[2])))
+            {
+                rest = rest.Substring(2).TrimStart();
+            }
+            bool negate = false;
+            if (rest.StartsWith("not", StringComparison.OrdinalIgnoreCase) && (rest.Length == 3 || char.IsWhiteSpace(rest[3])))
+            {
+                negate = true;
+                rest = rest.Substring(3).TrimStart();
+            }
+            bool condition;
+            string command;
+            if (rest.StartsWith("defined", StringComparison.OrdinalIgnoreCase) && rest.Length > 7 && char.IsWhiteSpace(rest[7]))
+            {
+                rest = rest.Substring(7).TrimStart();
+                int space = 0;
+                while (space < rest.Length && !char.IsWhiteSpace(rest[space]))
+                {
+                    space++;
+                }
+                string name = rest.Substring(0, space);
+                command = rest.Substring(space).TrimStart();
+                condition = IsScriptVarDefined(scriptVars, name);
+            }
+            else if (rest.StartsWith("exist", StringComparison.OrdinalIgnoreCase) && rest.Length > 5 && char.IsWhiteSpace(rest[5]))
+            {
+                rest = rest.Substring(5).TrimStart();
+                string path;
+                if (rest.StartsWith("\"", StringComparison.Ordinal))
+                {
+                    int close = rest.IndexOf('"', 1);
+                    if (close < 0)
+                    {
+                        return;
+                    }
+                    path = rest.Substring(1, close - 1);
+                    command = rest.Substring(close + 1).TrimStart();
+                }
+                else
+                {
+                    int space = 0;
+                    while (space < rest.Length && !char.IsWhiteSpace(rest[space]))
+                    {
+                        space++;
+                    }
+                    path = rest.Substring(0, space);
+                    command = rest.Substring(space).TrimStart();
+                }
+                path = BatchPercents(path, scriptVars);
+                condition = File.Exists(path) || Directory.Exists(path);
+            }
+            else
+            {
+                return;
+            }
+            if (command.Length == 0 || condition == negate)
+            {
+                return;
+            }
+            string nested = command;
+            while (nested.StartsWith("@", StringComparison.Ordinal))
+            {
+                nested = nested.Substring(1).TrimStart();
+            }
+            if (StartsWithWord(nested, "set"))
+            {
+                ApplySetStatement(nested, scriptVars);
+            }
+            else if (StartsWithWord(nested, "if"))
+            {
+                ApplyIfStatement(nested, scriptVars);
+            }
+        }
+
+        private static void ApplyForFPreamble(string logicalLine, Dictionary<string, string?> scriptVars)
+        {
+            foreach (Match match in ScriptDocsSetup.Matches(logicalLine))
+            {
+                string? folder = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments, Environment.SpecialFolderOption.DoNotVerify);
+                scriptVars[match.Groups["name"].Value] = string.IsNullOrEmpty(folder) ? null : folder;
+            }
+            foreach (Match match in ScriptRegistrySetup.Matches(logicalLine))
+            {
+                string? text = null;
+                try
+                {
+                    object? raw = Registry.GetValue(match.Groups["key"].Value, match.Groups["value"].Value, string.Empty);
+                    text = raw as string;
+                }
+                catch (Exception)
+                {
+                }
+                if (!string.IsNullOrEmpty(text))
+                {
+                    text = text.Replace(match.Groups["from"].Value, match.Groups["to"].Value);
+                }
+                scriptVars[match.Groups["name"].Value] = string.IsNullOrEmpty(text) ? null : text;
+            }
+            MatchCollection sidSetups = ScriptSidSetup.Matches(logicalLine);
+            if (sidSetups.Count > 0)
+            {
+                string? sid = WindowsIdentity.GetCurrent().User?.Value;
+                Match sidMatch = sid == null ? Match.Empty : Regex.Match(sid, "S-1-5-21-(.+)-", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                string prefix = sidMatch.Success ? sidMatch.Groups[1].Value : string.Empty;
+                foreach (Match match in sidSetups)
+                {
+                    scriptVars[match.Groups["name"].Value] = prefix.Length == 0 ? null : prefix;
+                }
+            }
+        }
+
+        private static string BatchPercents(string line, Dictionary<string, string?> scriptVars)
         {
             StringBuilder text = new StringBuilder(line.Length);
             int i = 0;
@@ -362,7 +602,7 @@ namespace RegistryKey_Check
                     stop++;
                 }
                 string name = line[(i + 1)..stop];
-                string? value = name.Length > 0 ? Environment.GetEnvironmentVariable(name) : null;
+                string? value = name.Length > 0 ? ScriptVarValue(scriptVars, name) : null;
                 if (value == null && batchOnlyNames.Contains(name))
                 {
                     text.Append(BatchOnly);

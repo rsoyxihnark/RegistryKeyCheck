@@ -650,6 +650,78 @@ try
     Environment.SetEnvironmentVariable("HIGHESTNUMANODENUMBER", null);
     Check(Field(numaLine, "ListValueData") == "7", "A variable named like one only a batch file has is read like any other variable when it is set: " + Field(numaLine, "ListValueData"));
 
+    string sv = @"HKCU\Software\RegistryKeyCheckTest\SB";
+    string[] listScriptVars =
+    {
+        "set \"RkcOne=First\"",
+        "@set \"RkcTwo=Second\"",
+        $"reg add \"{sv}\\%RkcOne%\" /v \"%RkcTwo%\" /d \"%RkcOne%_%RkcTwo%\" /f",
+        "set \"RkcOne=Changed\"",
+        $"reg add \"{sv}\" /v \"After\" /d \"%RkcOne%\" /f",
+        "set \"RkcPath=C:\\Two Words\\App.exe\"",
+        $"reg delete \"{sv}\\%RkcPath:\\=#%\" /f"
+    };
+    List<(string Line, string Status, string Data, string Result)> rowsScriptVars = Run(listScriptVars, Array.Empty<string>(), false);
+    string firstSubKey = Field(listScriptVars[2], "ListSubKey");
+    string firstValueName = Field(listScriptVars[2], "ListValueName");
+    string firstValueData = Field(listScriptVars[2], "ListValueData");
+    bool firstVars = firstSubKey == @"Software\RegistryKeyCheckTest\SB\First" && firstValueName == "Second" && firstValueData == "First_Second";
+    Check(firstVars, "A set line fills its variable into the reg lines below it: " + firstSubKey + " | " + firstValueName + " | " + firstValueData);
+    string afterData = Field(listScriptVars[4], "ListValueData");
+    string swapSubKey = Field(listScriptVars[6], "ListSubKey");
+    Check(afterData == "Changed" && swapSubKey == @"Software\RegistryKeyCheckTest\SB\C:#Two Words#App.exe", "A later set line changes the variable, and %NAME:old=new% with a set variable swaps text: " + afterData + " | " + swapSubKey);
+    Check(rowsScriptVars.Count == 3 && NonRegCount() == listScriptVars.Length - 3, "set lines stay on Non RegistryKey Commands and only the reg lines are read: " + rowsScriptVars.Count + " | " + NonRegCount());
+
+    string[] listScriptIf =
+    {
+        "if exist \"" + work + "\" set \"RkcExist=There\"",
+        "if exist \"" + work + "\\\" set \"RkcSlash=Slash\"",
+        "if not exist \"" + work + "\\NoSuchFolder\" set \"RkcMissing=Absent\"",
+        "if not defined RkcDefault set \"RkcDefault=Fallback\"",
+        "set \"RkcKept=Keep\"",
+        "if not defined RkcKept set \"RkcKept=Other\"",
+        "if defined RkcExist set \"RkcDefined=Yes\"",
+        "if defined RkcNoSuchVar set \"RkcDefined=No\"",
+        $"reg add \"{sv}\" /v \"Values\" /d \"%RkcExist%|%RkcSlash%|%RkcMissing%|%RkcDefault%|%RkcKept%|%RkcDefined%\" /f"
+    };
+    Run(listScriptIf, Array.Empty<string>(), false);
+    Check(Field(listScriptIf[8], "ListValueData") == "There|Slash|Absent|Fallback|Keep|Yes", "if exist, if not exist, if defined and if not defined set their variables: " + Field(listScriptIf[8], "ListValueData"));
+
+    string scriptsMasked = "RkcScriptMasked";
+    Environment.SetEnvironmentVariable(scriptsMasked, "EnvValue");
+    string[] listScriptMasked =
+    {
+        "set \"" + scriptsMasked + "=\"",
+        $"reg add \"{sv}\" /v \"Masked\" /d \"a%{scriptsMasked}%b\" /f",
+        "set \"RkcScriptNew=One\"",
+        "set \"RkcScriptNew=\"",
+        $"reg add \"{sv}\" /v \"Cleared\" /d \"a%RkcScriptNew%b\" /f"
+    };
+    Run(listScriptMasked, Array.Empty<string>(), false);
+    Environment.SetEnvironmentVariable(scriptsMasked, null);
+    string maskedData = Field(listScriptMasked[1], "ListValueData");
+    string clearedData = Field(listScriptMasked[4], "ListValueData");
+    Check(maskedData == "ab" && clearedData == "ab", "set NAME= clears a script variable and hides a variable of the same name from the environment: " + maskedData + " | " + clearedData);
+
+    string docsExpected = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments, Environment.SpecialFolderOption.DoNotVerify);
+    string steamRaw = Registry.GetValue(@"HKEY_CURRENT_USER\SOFTWARE\Valve\Steam", "SteamPath", string.Empty) as string ?? string.Empty;
+    string steamExpected = steamRaw.Length > 0 ? steamRaw.Replace('/', '\\') : @"D:\Steam";
+    string? userSid = WindowsIdentity.GetCurrent().User?.Value;
+    string sidExpected = userSid != null && userSid.StartsWith("S-1-5-21-", StringComparison.OrdinalIgnoreCase) ? userSid.Substring(9, userSid.LastIndexOf('-') - 9) : string.Empty;
+    string[] listScriptPreamble =
+    {
+        "@for /f \"delims=\" %%A in ('powershell -NoProfile -Command ^",
+        " \"'RkcDocs='+[Environment]::GetFolderPath('MyDocuments','DoNotVerify');\" ^",
+        " \"'RkcSteam='+([string]$r::GetValue('HKEY_CURRENT_USER\\SOFTWARE\\Valve\\Steam','SteamPath','')).Replace('/','\\');\" ^",
+        " \"if(([Security.Principal.WindowsPrincipal]$u).IsInRole(544) -and $u.User -match 'S-1-5-21-(.+)-'){'RkcSid='+$Matches[1]}\") do @set \"%%A\"",
+        "if not defined RkcSteam set \"RkcSteam=D:\\Steam\"",
+        "if not defined RkcSid set \"RkcSid=NoSid\"",
+        $"reg add \"{sv}\" /v \"Preamble\" /d \"%RkcDocs%|%RkcSteam%|%RkcSid%\" /f"
+    };
+    Run(listScriptPreamble, Array.Empty<string>(), false);
+    string preambleExpected = docsExpected + "|" + steamExpected + "|" + (sidExpected.Length > 0 ? sidExpected : "NoSid");
+    Check(Field(listScriptPreamble[6], "ListValueData") == preambleExpected, "The PowerShell preamble fills its variables from this Windows account and machine: " + Field(listScriptPreamble[6], "ListValueData") + " | expected " + preambleExpected);
+
     string sd = @"HKCU\Software\RegistryKeyCheckTest\SD";
     string[] listSD =
     {

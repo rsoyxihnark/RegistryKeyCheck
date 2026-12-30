@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.7.0
+
+- List.txt can now be a batch script: its set lines set variables for the reg lines below them, and a later set can change or clear a variable.
+- if exist, if not exist, if defined and if not defined lines in List.txt now set their variables the way a batch file does.
+- A PowerShell preamble in a for /f line of List.txt now fills its variables from this Windows account and machine without running PowerShell.
+- A for line continued with ^ is now read as one line when it sets variables, and %NAME:old=new% works with those variables too.
+
 ## 3.6.1
 
 - Fixed a List syntax warning on reg add lines that write the same data into the same value.
