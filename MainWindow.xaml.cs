@@ -38,9 +38,7 @@ namespace RegistryKey_Check
             Title = "RegistryKey Check " + Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
             DataGridRegCommands.ItemsSource = ViewModels.ObsColl_RegCommands;
             DataGridNonRegCommands.ItemsSource = ViewModels.ObsColl_Non_RegCommands;
-            DataGridRegCommands.Items.SortDescriptions.Add(new SortDescription(nameof(ModelRegCommand.ListFullPath), ListSortDirection.Ascending));
-            DataGridRegCommands.Items.SortDescriptions.Add(new SortDescription(nameof(ModelRegCommand.ListId), ListSortDirection.Ascending));
-            dgColumnRegFullPath.SortDirection = ListSortDirection.Ascending;
+            SortByPath(ListSortDirection.Ascending);
             dgColumnRegUID.SortDirection = null;
             columnTexts = new Dictionary<DataGridColumn, Func<ModelRegCommand, string>>
             {
@@ -69,6 +67,37 @@ namespace RegistryKey_Check
             headerStyle.Setters.Add(new Setter(ContextMenuProperty, columnsMenu));
             DataGridRegCommands.ColumnHeaderStyle = headerStyle;
             settings.ApplyWindow(this);
+        }
+
+        private void SortByPath(ListSortDirection direction)
+        {
+            using (DataGridRegCommands.Items.DeferRefresh())
+            {
+                SortDescriptionCollection sorts = DataGridRegCommands.Items.SortDescriptions;
+                sorts.Clear();
+                sorts.Add(new SortDescription(nameof(ModelRegCommand.ListFullPath), direction));
+                sorts.Add(new SortDescription(nameof(ModelRegCommand.ListValueNameShown), ListSortDirection.Ascending));
+                sorts.Add(new SortDescription(nameof(ModelRegCommand.ListId), ListSortDirection.Ascending));
+            }
+            dgColumnRegFullPath.SortDirection = direction;
+        }
+
+        private void DataGridRegCommands_Sorting(object sender, DataGridSortingEventArgs e)
+        {
+            List<DataGridColumn> sorted = DataGridRegCommands.Columns.Where(column => column.SortDirection != null).ToList();
+            if (e.Column == dgColumnRegFullPath && sorted.All(column => column == e.Column))
+            {
+                e.Handled = true;
+                SortByPath(e.Column.SortDirection == ListSortDirection.Ascending ? ListSortDirection.Descending : ListSortDirection.Ascending);
+            }
+            else if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+            {
+                SortDescriptionCollection sorts = DataGridRegCommands.Items.SortDescriptions;
+                foreach (SortDescription sort in sorts.Where(sort => !sorted.Any(column => column.SortMemberPath == sort.PropertyName)).ToList())
+                {
+                    sorts.Remove(sort);
+                }
+            }
         }
 
         private async void Window_Loaded(object sender, RoutedEventArgs e)

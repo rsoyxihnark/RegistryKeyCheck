@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.7.1
+
+- Fixed rows with the same Path not being sorted by Value from A to Z.
+- Fixed Shift+clicking a second column header doing nothing while the list was still in the order it starts with.
+
 ## 3.7.0
 
 - List.txt can now be a batch script: its set lines set variables for the reg lines below them, and a later set can change or clear a variable.

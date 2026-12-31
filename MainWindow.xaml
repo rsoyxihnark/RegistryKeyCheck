@@ -21,7 +21,7 @@
                     <StackPanel x:Name="PanelFind" Orientation="Horizontal" Margin="2,4,0,6">
                         <TextBox x:Name="TextBoxFind" Style="{StaticResource FindBox}" Width="340" Height="28" TextChanged="TextBoxFind_TextChanged" PreviewKeyDown="TextBoxFind_PreviewKeyDown" />
                     </StackPanel>
-                    <DataGrid x:Name="DataGridRegCommands" RowHeaderWidth="0" Grid.Row="1" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True">
+                    <DataGrid x:Name="DataGridRegCommands" RowHeaderWidth="0" Grid.Row="1" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" Sorting="DataGridRegCommands_Sorting">
                         <DataGrid.Resources>
                             <ContextMenu x:Key="RowMenu">
                                 <MenuItem Header="Jump to RegEdit" Click="MenuJumpToRegEdit_Click" />
